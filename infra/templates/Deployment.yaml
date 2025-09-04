@@ -1,0 +1,50 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: spark-submit-job
+  namespace: {{ .Values.serviceAccount.namespace }}
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      restartPolicy: Never
+      containers:
+        - name: spark-submit
+          image: spark-emr-hello-app:2.00
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "2Gi"
+              cpu: "1"
+            limits:
+              memory: "4Gi"
+              cpu: "2"
+          env:
+            - name: HOME
+              value: /home/sparkuser
+            - name: HADOOP_USER_NAME
+              value: testuser
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Djava.security.auth.login.config=/dev/null"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              /usr/bin/spark-submit \
+                --deploy-mode cluster \
+                --class com.spark.hello.app.SparkHelloAppApplication \
+                --conf spark.executor.instances=1 \
+                --conf spark.executor.memory=1g \
+                --conf spark.executor.cores=1 \
+                --conf spark.driver.memory=2g \
+                --conf spark.driver.cores=2 \
+                --conf spark.kubernetes.container.image=spark-emr-hello-app:2.00 \
+                --conf spark.kubernetes.container.image.pullPolicy=IfNotPresent \
+                --conf spark.kubernetes.namespace={{ .Values.serviceAccount.namespace }} \
+                --conf spark.kubernetes.authenticate.driver.serviceAccountName={{ .Values.serviceAccount.name }} \
+                --conf spark.jars.ivy=/tmp/.ivy2 \
+                --conf spark.hadoop.security.authentication=Simple \
+                --conf spark.hadoop.security.authorization=false \
+                --conf spark.eventLog.enabled=true \
+                --conf spark.eventLog.dir=file:///tmp/spark-events \
+                local:///opt/spark/jars/spark-emr-hello-app-2.7.0.jar
