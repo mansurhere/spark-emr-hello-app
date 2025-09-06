@@ -6,11 +6,12 @@ FROM amazoncorretto:17-alpine3.22-jdk AS builder
 RUN apk add --no-cache maven
 
 # Copy only necessary files first to leverage Docker cache
-COPY . /app
+#COPY . /app
 
 # Set working directory
 WORKDIR /app
-
+COPY pom.xml .
+COPY src ./src
 RUN mkdir -p .mvn && chmod -R 777 .mvn
 
 # Build the JAR

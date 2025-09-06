@@ -9,77 +9,56 @@ import org.apache.spark.sql.types.StructType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Scanner;
 
 public class SparkHelloAppApplication {
     private static final Logger logger = LoggerFactory.getLogger(SparkHelloAppApplication.class);
 
     public static void main(String[] args) {
-        // Detect the Kubernetes driver pod name (required for executor allocation)
-        String driverPodName = System.getenv("HOSTNAME");
-        if (driverPodName == null) {
-            driverPodName = "unknown-driver-pod";
-            System.err.println("WARNING: HOSTNAME env variable not set. spark.kubernetes.driver.pod.name will be incorrect.");
-        }
-
         SparkSession sparkSession = SparkSession.builder()
-                .appName("spark hello app")
-                // Don't set master here; Spark Operator sets it automatically.
-                .master("local[*]")
-                .config("spark.submit.deployMode", "cluster")
-                .config("spark.kubernetes.namespace", "default")  // Update if your namespace is different
-                .config("spark.kubernetes.driver.pod.name", driverPodName)
+                .appName("spark-hello-app")
+                //.master("local[*]")
                 .config("spark.ui.enabled", "true")
-                .config("spark.sql.shuffle.partitions", "2")
-                .config("spark.executor.instances", "1")
-                .config("spark.executor.memory", "1g")
-                .config("spark.driver.memory", "2g")
-                .config("spark.executor.cores", "1")
-                .config("spark.driver.cores", "2")
-                .config("spark.memory.offHeap.enabled", "true")
-                .config("spark.memory.offHeap.size", "512m")
-                .config("spark.serializer", "org.apache.spark.serializer.JavaSerializer")
-                .config("spark.kryoserializer.buffer", "256k")
+                .config("spark.sql.shuffle.partitions", "1")  // Reduced for small data
+                .config("spark.sql.adaptive.enabled", "true") // Enable adaptive query execution
+                .config("spark.sql.adaptive.coalescePartitions.enabled", "true")
                 .getOrCreate();
 
+        System.out.println("Spark session started.");
         logger.info("Spark session started.");
-        System.out.println("Spark started");
 
         try {
-            sparkSession.sparkContext().setLogLevel("ERROR");
-            // Sample data
-            List<Row> list = new ArrayList<>();
-            list.add(RowFactory.create("one"));
-            list.add(RowFactory.create("two"));
-            list.add(RowFactory.create("three"));
-            list.add(RowFactory.create("four"));
-            StructType schema = DataTypes.createStructType(
-                    List.of(DataTypes.createStructField("test", DataTypes.StringType, true))
+            sparkSession.sparkContext().setLogLevel("WARN");  // Reduced from ERROR to WARN
+
+            // Create sample data more efficiently
+            List<Row> dataRows = Arrays.asList(
+                    RowFactory.create("one"),
+                    RowFactory.create("two"),
+                    RowFactory.create("three"),
+                    RowFactory.create("four")
             );
 
-            Dataset<Row> data = sparkSession.createDataFrame(list, schema);
-            data.show(false);
-            data.printSchema();
+            StructType schema = DataTypes.createStructType(
+                    Arrays.asList(DataTypes.createStructField("test", DataTypes.StringType, true))
+            );
 
+            Dataset<Row> data = sparkSession.createDataFrame(dataRows, schema);
+
+            // Show and process data
+            data.show(false);
             long count = data.count();
             System.out.println("Number of records = " + count);
-//            data.foreachPartition(iterator -> {
-//                try {
-//                    System.out.println("Holding driver pod alive for 5 minutes for UI access...");
-//                    Thread.sleep(5 * 60 * 1000);
-//                } catch (InterruptedException e) {
-//                    Thread.currentThread().interrupt();
-//                }
-//            });
+            logger.info("Number of records processed: {}", count);
+
         } catch (Exception e) {
-            logger.error("Error during Spark job execution", e);
-            e.printStackTrace();
+            logger.error("Error during Spark job execution",e);
         } finally {
+            logger.info("Spark session stopping .");
+            System.out.println("Spark session stopping .");
             sparkSession.stop();
-            logger.info("Spark session stopped.");
-            System.out.println("Spark session stopped.");
+            System.out.println("Spark session stopped gracefully.");
+            logger.info("Spark session stopped gracefully.");
         }
     }
 }

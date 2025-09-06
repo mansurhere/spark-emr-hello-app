@@ -4,57 +4,112 @@ metadata:
   name: spark-submit-job
   namespace: {{ .Values.serviceAccount.namespace | default "default" }}
 spec:
-  backoffLimit: 3
+  backoffLimit: 2
+  activeDeadlineSeconds: 300  # 5 minute timeout
   template:
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
       restartPolicy: Never
       containers:
         - name: spark-submit
-          image: spark-emr-hello-app:2.7.0  # Match the JAR version
+          image: spark-emr-hello-app:2.7.0
           imagePullPolicy: IfNotPresent
           resources:
             requests:
-              memory: "2Gi"
-              cpu: "1"
+              memory: "512Mi"
+              cpu: "500m"
             limits:
-              memory: "4Gi"
-              cpu: "2"
+              memory: "1Gi"
+              cpu: "1"
           env:
-            - name: HOME
-              value: /home/sparkuser
-            - name: HADOOP_USER_NAME
-              value: sparkuser
             - name: SPARK_HOME
               value: /usr/lib/spark
           command: ["/bin/sh", "-c"]
           args:
             - |
-              # Verify JAR file exists
+              # Quick JAR verification
               if [ ! -f "/usr/lib/spark/jars/spark-emr-hello-app-2.7.0.jar" ]; then
-                echo "ERROR: JAR file not found at /usr/lib/spark/jars/spark-emr-hello-app-2.7.0.jar"
-                ls -la /usr/lib/spark/jars/
+                echo "JAR not found. Available jars:"
+                ls /usr/lib/spark/jars/ | head -5
                 exit 1
               fi
               
+              # Execute Spark submit
               /usr/lib/spark/bin/spark-submit \
-              --deploy-mode cluster \
-              --name spark-emr-hello-app \
-              --class com.spark.hello.app.SparkHelloAppApplication \
-              --conf spark.kubernetes.namespace={{ .Values.serviceAccount.namespace | default "default" }} \
-              --conf spark.kubernetes.authenticate.driver.serviceAccountName={{ .Values.serviceAccount.name }} \
-              --conf spark.kubernetes.container.image=spark-emr-hello-app:2.7.0 \
-              --conf spark.kubernetes.container.image.pullPolicy=IfNotPresent \
-              --conf spark.kubernetes.driver.uploadLocalJars=false \
-              --conf spark.kubernetes.executor.uploadLocalJars=false \
-              --conf spark.executor.instances=1 \
-              --conf spark.executor.memory=1g \
-              --conf spark.executor.cores=1 \
-              --conf spark.driver.memory=2g \
-              --conf spark.driver.cores=2 \
-              --conf spark.hadoop.security.authentication=simple \
-              --conf spark.hadoop.security.authorization=false \
-              --conf spark.jars.ivy=/tmp/.ivy2 \
-              --conf spark.eventLog.enabled=true \
-              --conf spark.eventLog.dir=file:///tmp/spark-events \
-              local:///usr/lib/spark/jars/spark-emr-hello-app-2.7.0.jar
+                --deploy-mode cluster \
+                --name spark-hello-app \
+                --class com.spark.hello.app.SparkHelloAppApplication \
+                --conf spark.kubernetes.namespace={{ .Values.serviceAccount.namespace | default "default" }} \
+                --conf spark.kubernetes.authenticate.driver.serviceAccountName={{ .Values.serviceAccount.name }} \
+                --conf spark.kubernetes.container.image=spark-emr-hello-app:2.7.0 \
+                --conf spark.kubernetes.container.image.pullPolicy=IfNotPresent \
+                --conf spark.executor.instances=1 \
+                --conf spark.executor.memory=512m \
+                --conf spark.executor.cores=1 \
+                --conf spark.driver.memory=512m \
+                --conf spark.driver.cores=1 \
+                --conf spark.sql.shuffle.partitions=1 \
+                --conf spark.sql.adaptive.enabled=true \
+                --conf spark.eventLog.enabled=false \
+                local:///usr/lib/spark/jars/spark-emr-hello-app-2.7.0.jar
+
+#apiVersion: batch/v1
+#kind: Job
+#metadata:
+#  name: spark-submit-job
+#  namespace: {{ .Values.serviceAccount.namespace | default "default" }}
+#spec:
+#  backoffLimit: 3
+#  template:
+#    spec:
+#      serviceAccountName: {{ .Values.serviceAccount.name }}
+#      restartPolicy: Never
+#      containers:
+#        - name: spark-submit
+#          image: spark-emr-hello-app:2.7.0  # Match the JAR version
+#          imagePullPolicy: IfNotPresent
+#          resources:
+#            requests:
+#              memory: "2Gi"
+#              cpu: "1"
+#            limits:
+#              memory: "4Gi"
+#              cpu: "2"
+#          env:
+#            - name: HOME
+#              value: /home/sparkuser
+#            - name: HADOOP_USER_NAME
+#              value: sparkuser
+#            - name: SPARK_HOME
+#              value: /usr/lib/spark
+#          command: ["/bin/sh", "-c"]
+#          args:
+#            - |
+#              # Verify JAR file exists
+#              if [ ! -f "/usr/lib/spark/jars/spark-emr-hello-app-2.7.0.jar" ]; then
+#                echo "ERROR: JAR file not found at /usr/lib/spark/jars/spark-emr-hello-app-2.7.0.jar"
+#                ls -la /usr/lib/spark/jars/
+#                exit 1
+#              fi
+#
+#              /usr/lib/spark/bin/spark-submit \
+#              --deploy-mode cluster \
+#              --name spark-emr-hello-app \
+#              --class com.spark.hello.app.SparkHelloAppApplication \
+#              --conf spark.kubernetes.namespace={{ .Values.serviceAccount.namespace | default "default" }} \
+#              --conf spark.kubernetes.authenticate.driver.serviceAccountName={{ .Values.serviceAccount.name }} \
+#              --conf spark.kubernetes.container.image=spark-emr-hello-app:2.7.0 \
+#              --conf spark.kubernetes.container.image.pullPolicy=IfNotPresent \
+#              --conf spark.kubernetes.driver.uploadLocalJars=false \
+#              --conf spark.kubernetes.executor.uploadLocalJars=false \
+#              --conf spark.executor.instances=1 \
+#              --conf spark.executor.memory=1g \
+#              --conf spark.executor.cores=1 \
+#              --conf spark.driver.memory=2g \
+#              --conf spark.driver.cores=2 \
+#              --conf spark.hadoop.security.authentication=simple \
+#              --conf spark.hadoop.security.authorization=false \
+#              --conf spark.jars.ivy=/tmp/.ivy2 \
+#              --conf spark.eventLog.enabled=true \
+#              --conf spark.eventLog.dir=file:///tmp/spark-events \
+#              local:///usr/lib/spark/jars/spark-emr-hello-app-2.7.0.jar
