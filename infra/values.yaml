@@ -9,7 +9,7 @@ image:
 
 spark:
   mainClass: com.spark.hello.app.SparkHelloAppApplication
-  jarPath: local:///opt/spark/jars/spark-emr-hello-app-2.7.0.jar
+  jarPath: local:///usr/lib/spark/jars/spark-emr-hello-app-2.7.0.jar
   version: "3.5.1"
 
 restartPolicy:

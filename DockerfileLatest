@@ -1,0 +1,42 @@
+# -------------------------
+# Stage 1: Build the JAR
+# -------------------------
+FROM amazoncorretto:17-alpine3.22-jdk AS builder
+
+RUN apk add --no-cache maven
+
+# Copy only necessary files first to leverage Docker cache
+COPY pom.xml ./
+COPY src ./src
+
+# Set working directory
+WORKDIR /app
+
+# Build the JAR
+RUN mvn clean package -DskipTests
+
+# -------------------------
+# Stage 2: Final Spark Runtime
+# -------------------------
+FROM public.ecr.aws/emr-on-eks/spark/emr-7.2.0:latest
+
+# Switch to root to modify system
+USER root
+
+# Create necessary directories
+RUN mkdir -p /opt/spark/jars /home/sparkuser /tmp/spark-events && \
+    chown -R sparkuser:sparkuser /opt/spark /home/sparkuser /tmp/spark-events && \
+    chmod -R 755 /opt/spark /tmp/spark-events
+
+# Copy the JAR from the builder stage
+COPY --from=builder --chown=sparkuser:sparkuser /app/target/spark-emr-hello-app-*.jar /opt/spark/jars/
+
+# Switch to non-root user and set environment
+USER sparkuser
+WORKDIR /home/sparkuser
+
+# Set environment variables
+ENV HOME=/home/sparkuser \
+    HADOOP_USER_NAME=sparkuser \
+    SPARK_HOME=/usr/lib/spark \
+    PATH=$PATH:/usr/lib/spark/bin
